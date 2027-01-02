@@ -536,6 +536,20 @@ def build_html(tanks, cur_consumption, prev_consumption, cur_combined):
 </html>"""
 
 
+def _write_power_bi_feed(data):
+    """The same figures for the page's Power BI copy, when POWERBI_FEED names a file.
+    The page is already written: nothing that goes wrong here may stop the build."""
+    path = os.environ.get("POWERBI_FEED")
+    if not path:
+        return
+    try:
+        import powerbi_feed
+        powerbi_feed.write_feed(path, *data)
+        print("Power BI feed written.")
+    except Exception as e:
+        print(f"::warning::Power BI feed not written ({type(e).__name__})")
+
+
 def main():
     print("Fetching fuel data from SmartFill...", end=" ", flush=True)
     tanks = get_tank_levels()
@@ -550,6 +564,7 @@ def main():
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"Dashboard written: {OUT_PATH}")
+    _write_power_bi_feed((tanks, cur_consumption, prev_consumption, cur_combined))
 
 
 if __name__ == "__main__":

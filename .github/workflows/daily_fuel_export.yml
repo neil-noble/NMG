@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 21 * * *'  # 7am AWST (UTC+8) = 21:00 UTC previous day
   workflow_dispatch:       # Allow manual trigger from GitHub
+    inputs:
+      page_only:
+        description: Rebuild the page only; leave today's place in the history for the daily run
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,6 +32,7 @@ jobs:
         run: pip install requests
 
       - name: Run daily export
+        if: ${{ !inputs.page_only }}
         env:
           SMARTFILL_CLIENT_REF: ${{ secrets.SMARTFILL_CLIENT_REF }}
           SMARTFILL_CLIENT_SECRET: ${{ secrets.SMARTFILL_CLIENT_SECRET }}
@@ -36,9 +42,11 @@ jobs:
         env:
           SMARTFILL_CLIENT_REF: ${{ secrets.SMARTFILL_CLIENT_REF }}
           SMARTFILL_CLIENT_SECRET: ${{ secrets.SMARTFILL_CLIENT_SECRET }}
+          POWERBI_FEED: fuel.feed.json
         run: python generate_fuel_dashboard.py
 
       - name: Commit and push CSV files
+        if: ${{ !inputs.page_only }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -58,3 +66,14 @@ jobs:
             git commit -m "Update fuel dashboard $(date -u +'%Y-%m-%d %H:%M UTC')" &&
             git push
           )
+
+      # The page's figures as flat tables, for its Power BI copy. Last, and allowed
+      # to fail: it never affects the page. The address holds a key that can only
+      # write this one file.
+      - name: Send the Power BI feed
+        if: ${{ !cancelled() && hashFiles('fuel.feed.json') != '' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          POWERBI_BLOB_URL: ${{ secrets.POWERBI_BLOB_URL }}
+        run: python powerbi_upload.py fuel.feed.json
