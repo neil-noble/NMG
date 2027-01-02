@@ -31,7 +31,10 @@ def month(y, m, days, litres):
     return {"1": {date(y, m, d): float(litres + d * 37.4) for d in range(1, days + 1)}}
 
 
+# SmartFill's previous month also carries the 1st of this month (seen live 2027-01-02)
+SPILL = {"1": {**month(2027, 2, 28, 8056)["1"], date(2027, 3, 1): 4048.0}}
 CASES = {
+    "previous month runs over": (tanks(76883, 80700), month(2027, 3, 2, 3981), SPILL, {date(2027, 3, 1): 7694.0}),
     "plenty": (tanks(76883, 80700), month(2027, 3, 31, 3981), month(2027, 2, 28, 9000), {date(2027, 3, d): 7694.0 for d in range(1, 31)}),
     "used more": (tanks(40000, 45000), month(2027, 3, 1, 9000), month(2027, 2, 28, 100), {date(2027, 3, 1): 5000.0}),
     "order soon": (tanks(30000, 20000), month(2027, 3, 9, 10), month(2027, 2, 28, 1), {date(2027, 3, 1): 9000.0}),

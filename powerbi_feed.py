@@ -18,7 +18,6 @@ SCHEMA = {
     "Tanks": {"Tank": "text", "TankOrder": "int", "Litres": "number", "Capacity": "number", "Percent": "number"},
     "Forecast": {"Fuel": "text", "Current": "text", "CurrentPercent": "text", "AverageDaily": "text",
                  "Projected": "text", "ProjectedPercent": "text", "DaysToEmpty": "text"},
-    "Daily": {"Month": "text", "Day": "int", "Litres": "number"},
 }
 
 
@@ -78,17 +77,25 @@ def _forecast(total, combined, today, texts):
              "DaysToEmpty": f"{volume / average:.1f}" if average > 0 else "N/A"}]
 
 
+def _by_day(dates):
+    """Litres by day of the month, added up where two dates share a day number, as the page does."""
+    days = {}
+    for d, v in dates.items():
+        days[d.day] = days.get(d.day, 0) + v
+    return days
+
+
 def _usage(current, previous, now, texts, pictures):
     tank = page.PRIMARY_TANK
-    cur = {d.day: v for d, v in sorted(current.get(tank, {}).items())}
-    prev = {d.day: v for d, v in sorted(previous.get(tank, {}).items())}
+    usage = sorted(current.get(tank, {}).items())
+    cur, prev = _by_day(current.get(tank, {})), _by_day(previous.get(tank, {}))
     this, last = now.strftime("%B %Y"), (now.date().replace(day=1) - timedelta(days=1)).strftime("%B %Y")
     texts["Usage title"] = f"Daily Usage — {this} (Tank 1)"
-    chart = page.bar_chart_svg(list(cur.items()), page.GOLD) if cur else ""
-    used = [v for v in cur.values() if v > 0]
+    chart = page.bar_chart_svg([(d.day, v) for d, v in usage], page.GOLD) if usage else ""
+    used = [v for _, v in usage if v > 0]
     texts.update({"Usage empty": "" if cur else "No dip data this month yet.",
                   "Usage average": f"{sum(used) / len(used) if used else 0:,.0f}" if cur else "",
-                  "Usage total": f"{sum(cur.values()):,.0f}" if cur else ""})
+                  "Usage total": f"{sum(v for _, v in usage):,.0f}" if cur else ""})
     pictures["Usage"] = picture(chart)
 
     common = sorted(set(cur) & set(prev))
@@ -107,7 +114,6 @@ def _usage(current, previous, now, texts, pictures):
                       "Change lead": f"On average {abs(gap):,.0f} L/day {'more' if gap > 0 else 'less'} this month than {last} "
                                      f"(comparing matching {span})."})
         pictures["Change"] = picture(page.diff_chart_svg([(d, cur[d] - prev[d]) for d in common]))
-    return [{"Month": name, "Day": d, "Litres": v} for name, days in ((this, cur), (last, prev)) for d, v in days.items()]
 
 
 def build_feed(tanks, cur_consumption, prev_consumption, cur_combined, now=None):
@@ -116,10 +122,10 @@ def build_feed(tanks, cur_consumption, prev_consumption, cur_combined, now=None)
     pictures = {}
     levels = _tanks(tanks, texts, pictures)
     forecast = _forecast(levels[-1], cur_combined, now.date(), texts)
-    daily = _usage(cur_consumption, prev_consumption, now, texts, pictures)
+    _usage(cur_consumption, prev_consumption, now, texts, pictures)
     return {"Texts": [{"Panel": k, "Value": v} for k, v in texts.items()],
             "Pictures": [{"Panel": k, "Picture": v} for k, v in pictures.items()],
-            "Tanks": levels, "Forecast": forecast, "Daily": daily}
+            "Tanks": levels, "Forecast": forecast}
 
 
 def write_feed(path, *args, **kwargs):
